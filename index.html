@@ -207,6 +207,9 @@ input[type=time]::-webkit-date-and-time-value,input[type=date]::-webkit-date-and
 .tcard{padding:12px 0;border-bottom:3px solid #b4bfd6}
 .tcard:last-child{border-bottom:0}
 .tcard .task{border-bottom:0;padding:0 0 4px}
+.pz{display:inline-block;margin-top:4px;background:#fff3c4;color:#6b4e00;border-radius:8px;padding:2px 8px;font-size:13px;font-weight:700}
+.pz-l{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 0;border-bottom:1px solid #eee;font-size:15px;color:#222;margin:0}
+.pz-l input[type=checkbox]{width:26px;height:26px;margin:0;flex:none}
 .dsem{display:flex;gap:4px;margin-top:8px}
 .linha-meta{position:absolute;left:0;right:0;border-top:2px dashed #e53935;pointer-events:none}
 .linha-meta span{position:absolute;right:0;top:-16px;font-size:11px;font-weight:800;color:#e53935;background:#fff;padding:0 4px;border-radius:6px}
@@ -321,7 +324,12 @@ const NOMEDIA=['Dom','Seg','Ter','Qua','Qui','Sex','Sab'];
 const diasDe=t=>(t.dias&&t.dias.length)?t.dias:[0,1,2,3,4,5,6];
 const folgaDe=ds=>((S&&S.folgas)||{})[ds]||null;
 const naDe=(t,ds)=>{const h=((S&&S.historico)||{})[ds];return !!h&&estado(h[t.id])==='na'};
-const valeNoDia=(t,d)=>diasDe(t).includes(d.getDay())&&!folgaDe(fmt(d))&&!naDe(t,fmt(d));
+/* pausa temporária: t.pausas=[{i:primeiro dia pausado, v:dia em que volta ('' = sem data)}]. Dia que o João já marcou continua valendo. */
+const pausaNoDia=(t,ds)=>(Array.isArray(t.pausas)?t.pausas:[]).find(p=>p&&ds>=p.i&&(!p.v||ds<p.v))||null;
+const marcouNoDia=(t,ds)=>{const h=((S&&S.historico)||{})[ds];return !!h&&['feita','aprovada','pendente','rejeitada'].includes(estado(h[t.id]))};
+const pausadaEm=(t,ds)=>!!pausaNoDia(t,ds)&&!marcouNoDia(t,ds);
+const pausaAberta=t=>(Array.isArray(t.pausas)?t.pausas:[]).find(p=>p&&(!p.v||p.v>hoje()))||null;
+const valeNoDia=(t,d)=>diasDe(t).includes(d.getDay())&&!folgaDe(fmt(d))&&!naDe(t,fmt(d))&&!pausadaEm(t,fmt(d));
 const valeHoje=t=>valeNoDia(t,new Date());
 const doModo=()=>S.tarefas.filter(t=>t.modo==='todos'||t.modo===S.modo);
 const ativas=()=>doModo().filter(valeHoje);
@@ -781,6 +789,7 @@ function marcar(id){
   const h=dia(hoje()), t=S.tarefas.find(x=>x.id===id);
   if(!t)return;
   const e=estado(h[id]);
+  if(pausadaEm(t,hoje())){desenhar();return caixa('Esta tarefa está pausada pelos seus pais.')}
   if(e!=='pendente'&&e!=='feita'&&!periodoAberto(periodo(t)))return caixa('Essa tarefa é da '+NOMEP[periodo(t)].toLowerCase()+'. Ela libera às '+ABRE_PER[periodo(t)]+'h. Aguarde a hora certa! ⏰');
   audio();
   if(e==='rejeitada'||e==='aprovada'||e==='na'||e==='napend')return;
@@ -877,6 +886,7 @@ function pendentesAprov(){
 /* ---------- "não se aplica hoje" (os pais aprovam) ---------- */
 async function pedirNA(id){
   if(admin())return;const t=S.tarefas.find(x=>x.id===id);if(!t)return;
+  if(pausadaEm(t,hoje())){desenhar();return}
   const h=dia(hoje()),e=estado(h[id]);
   if(e!==''&&e!=='narej')return;
   const raw=await pedirTexto('Esta tarefa não se aplica hoje? Escreva o motivo (ex: feriado, viagem). Os pais vão aprovar.');
@@ -1142,7 +1152,7 @@ function sair(){aba='hoje';signOut(auth)}
 function telaHoje(){
   let html=(admin()?'':saudacao()+cartaoSonho())+cartaoFolga();
   ['manha','tarde','noite'].forEach(g=>{
-    const lt=doModo().filter(t=>valeHoje(t)||naDe(t,hoje())).filter(t=>periodo(t)===g).sort(porHora);
+    const lt=doModo().filter(t=>valeHoje(t)||(naDe(t,hoje())&&!pausadaEm(t,hoje()))).filter(t=>periodo(t)===g).sort(porHora);
     if(!lt.length)return;
     const aberto=periodoAberto(g);
     html+='<div class="card"><b style="font-size:18px">'+(g==='manha'?'🌅 ':g==='tarde'?'☀️ ':'🌙 ')+NOMEP[g]+'</b>'+(aberto?'':' <small style="color:#8a6500;font-weight:700">🔒 libera às '+ABRE_PER[g]+'h</small>');
@@ -1166,7 +1176,7 @@ function telaProgresso(){
   html+='<div class="card"><b>Atingimento de Metas desta semana</b>';
   doModo().map(t=>{const f=semanaFeita(t.id),m=metaSemana(t);return {t:t,f:f,m:m,p:m?Math.min(100,Math.round(f/m*100)):-1}}).sort((a,b)=>b.p-a.p||a.t.nome.localeCompare(b.t.nome)).forEach(x=>{
     const t=x.t,f=x.f,m=x.m;
-    if(!m){html+='<div style="margin-top:12px;color:#777">'+esc(t.nome)+' — sem dias de meta esta semana (folga)</div>';return}
+    if(!m){html+='<div style="margin-top:12px;color:#777">'+esc(t.nome)+' — '+(pausaNoDia(t,hoje())?'⏸️ pausada, não conta na meta':'sem dias de meta esta semana')+'</div>';return}
     const p=x.p;
     html+='<div style="margin-top:12px">'+esc(t.nome)+' — '+f+' de '+m+' ('+p+'%)<div class="bar"><div style="width:'+p+'%"></div></div></div>';
   });
@@ -1487,6 +1497,59 @@ function cartaoFolgaAdmin(){
   const l=Object.keys(S.folgas||{}).sort().reverse().slice(0,8);
   return '<div class="card"><b>🏖️ Dia de folga</b><div style="font-size:13px;color:#777;margin-top:4px">Doente, viagem ou feriado: o dia não conta nas metas nem na análise.</div><label>Data</label><input id="fo_data" type="date" value="'+hoje()+'"><label>Motivo</label><select id="fo_motivo">'+MOTIVOS_FOLGA.map(x=>'<option value="'+x[0]+'">'+x[1]+'</option>').join('')+'</select><button onclick="marcarFolga()">Marcar folga</button>'+(l.length?'<div style="margin-top:10px;font-weight:700;font-size:14px">Folgas marcadas</div>'+l.map(ds=>'<div class="task"><div class="info">'+esc(br(ds)+'/'+ds.slice(0,4))+' · '+esc(nomeFolga(S.folgas[ds]))+'</div><button class="ib red" title="Remover folga" aria-label="Remover folga" onclick="tirarFolga(\''+ds+'\')">🗑️</button></div>').join(''):'')+'</div>';
 }
+/* ---------- pausar tarefas temporariamente (ex.: férias escolares) ---------- */
+let pausaSel=[],pausaIni='',pausaFim='';
+const dataBr=ds=>br(ds)+'/'+ds.slice(0,4);
+const dataOk=ds=>/^\d{4}-\d{2}-\d{2}$/.test(ds)&&!isNaN(new Date(ds+'T12:00:00'));
+function textoPausa(t){
+  const p=pausaAberta(t);if(!p)return '';
+  return (p.i>hoje()?'⏸️ Pausa a partir de '+dataBr(p.i):'⏸️ Pausada desde '+dataBr(p.i))+(p.v?' · volta em '+dataBr(p.v):' · até você reativar');
+}
+function selPausa(id,v){pausaSel=pausaSel.filter(x=>x!==id);if(v)pausaSel.push(id);const b=document.getElementById('pz_bt');if(b)b.textContent=rotPausa()}
+function dataPausa(q,v){if(q==='i')pausaIni=v;else pausaFim=v}
+const rotPausa=()=>'⏸️ Pausar selecionadas'+(pausaSel.length?' ('+pausaSel.length+')':'');
+async function pausarSel(){
+  const l=S.tarefas.filter(t=>pausaSel.includes(t.id)&&!pausaAberta(t));
+  if(!l.length)return caixa('Marque pelo menos uma tarefa para pausar.');
+  const i=pausaIni||hoje(),v=pausaFim;
+  if(!dataOk(i))return caixa('Escolha a data de início da pausa.');
+  if(v&&!dataOk(v))return caixa('A data de volta não é válida.');
+  if(v&&v<=i)return caixa('A data de volta precisa ser depois do início da pausa.');
+  if(v&&v<=hoje())return caixa('A data de volta precisa ser depois de hoje.');
+  const ids=l.map(t=>t.id);
+  if(!await perguntar('Pausar '+(l.length===1?'a tarefa "'+l[0].nome+'"':l.length+' tarefas')+' a partir de '+dataBr(i)+(v?', com volta em '+dataBr(v):', até você reativar')+'?'))return;
+  const al=S.tarefas.filter(t=>ids.includes(t.id)&&!pausaAberta(t));
+  if(!al.length)return desenhar();
+  al.forEach(t=>{t.pausas=(Array.isArray(t.pausas)?t.pausas:[]).concat([{i:i,v:v,p:quem()}])});
+  pausaSel=[];pausaIni='';pausaFim='';
+  salvar('tarefas');
+  logar('config','Tarefas pausadas de '+dataBr(i)+(v?' até a volta em '+dataBr(v):' sem data de volta')+': '+al.map(t=>t.nome).join(', '));
+  desenhar();
+}
+/* encerra a pausa hoje e guarda os dias já pausados, para eles continuarem fora das contas */
+function encerrarPausa(t){
+  const hj=hoje();
+  t.pausas=t.pausas.filter(p=>p&&!((!p.v||p.v>hj)&&p.i>=hj)).map(p=>(!p.v||p.v>hj)?Object.assign({},p,{v:hj}):p);
+  if(!t.pausas.length)delete t.pausas;
+}
+function reativar(id){
+  const t=S.tarefas.find(x=>x.id===id);if(!t||!pausaAberta(t))return;
+  encerrarPausa(t);salvar('tarefas');logar('config','Tarefa reativada: '+t.nome);desenhar();
+}
+async function reativarTodas(){
+  if(!await perguntar('Reativar todas as tarefas pausadas? Elas voltam a valer hoje.'))return;
+  const l=S.tarefas.filter(pausaAberta);if(!l.length)return desenhar();
+  l.forEach(encerrarPausa);salvar('tarefas');logar('config','Tarefas reativadas: '+l.map(t=>t.nome).join(', '));desenhar();
+}
+function cartaoPausas(){
+  const at=S.tarefas.filter(t=>!pausaAberta(t)).sort(porHora),pz=S.tarefas.filter(pausaAberta).sort(porHora);
+  pausaSel=pausaSel.filter(id=>at.some(t=>t.id===id));
+  let html='<div class="card"><b>⏸️ Pausar tarefas</b><div style="font-size:13px;color:#777;margin-top:4px">Ex.: tarefas da escola nas férias. A tarefa pausada some da tela do João e não conta nas metas, no engajamento nem nas figurinhas. As moedas já ganhas continuam.</div>';
+  if(pz.length)html+='<div style="margin-top:12px;font-weight:700;font-size:14px">Pausadas ('+pz.length+')</div>'+pz.map(t=>'<div class="task"><div class="mini-ico">'+iconeTarefa(t)+'</div><div class="info"><div class="name">'+esc(t.nome)+'</div><div class="pz">'+esc(textoPausa(t))+'</div></div><button class="verde" onclick="reativar('+t.id+')">'+(pausaNoDia(t,hoje())?'Reativar':'Cancelar')+'</button></div>').join('')+(pz.length>1?'<button style="margin-top:8px" onclick="reativarTodas()">▶️ Reativar todas</button>':'');
+  if(at.length)html+='<div style="margin-top:14px;font-weight:700;font-size:14px">Ativas: marque as que quer pausar</div>'+at.map(t=>'<label class="pz-l"><input type="checkbox" '+(pausaSel.includes(t.id)?'checked ':'')+'onchange="selPausa('+t.id+',this.checked)"><span>'+iconeTarefa(t)+' '+esc(t.nome)+' <small style="color:#777">'+esc(t.hora)+'</small></span></label>').join('')+
+  '<label>Pausar a partir de</label><input id="pz_ini" type="date" value="'+esc(pausaIni||hoje())+'" onchange="dataPausa(\'i\',this.value)"><label>Volta em (opcional)</label><input id="pz_fim" type="date" value="'+esc(pausaFim)+'" onchange="dataPausa(\'v\',this.value)"><small style="color:#777;display:block;margin:4px 0 8px">Nesse dia a tarefa volta sozinha. Sem data, fica pausada até você reativar.</small><button id="pz_bt" onclick="pausarSel()">'+rotPausa()+'</button>';
+  return html+'</div>';
+}
 function conversaSemana(){
   const seg=segundaDaSemana(),M=mapas();
   const C=agrega(fmt(seg),hoje(),M),P=agrega(fmt(addDias(seg,-7)),fmt(addDias(seg,-1)),M);
@@ -1785,10 +1848,10 @@ function telaAdmin(){
   S.tarefas.forEach(t=>{
     const opts=(t.imp?'':'<option value="">Atual: '+moedasDe(t)+' moedas</option>')+IMPS.map(x=>'<option value="'+x.k+'" '+(t.imp===x.k?'selected':'')+'>'+x.n+' ('+ci[x.k]+')</option>').join('');
     const LDIA={1:'S',2:'T',3:'Q',4:'Q',5:'S',6:'S',0:'D'};
-    html+='<div class="tcard">'+(editando==='t'+t.id?formTarefa(t):'<div class="task"><div class="mini-ico">'+iconeTarefa(t)+'</div><div class="info"><div class="name">'+esc(t.nome)+'</div><small>'+esc(t.hora)+' ('+NOMEP[periodo(t)]+') · '+(t.tipo==='alarme'?'Alarme':'Lembrete')+' · '+moedasDe(t)+' moedas · '+esc(t.modo)+'</small></div><div class="acoes-i"><button class="ib" title="Editar" aria-label="Editar" onclick="editar(\'t'+t.id+'\')">✏️</button><button class="ib red" title="Excluir" aria-label="Excluir" onclick="remover('+t.id+')">🗑️</button></div></div><label>Importância</label><select onchange="mudarImp('+t.id+',this.value)">'+opts+'</select><div class="dsem">'+[1,2,3,4,5,6,0].map(x=>'<label title="'+NOMEDIA[x]+'"><span>'+LDIA[x]+'</span><input type="checkbox" '+(diasDe(t).includes(x)?'checked ':'')+'aria-label="'+NOMEDIA[x]+'" onchange="mudarDia('+t.id+','+x+',this.checked)"></label>').join('')+'</div>')+'</div>';
+    html+='<div class="tcard">'+(editando==='t'+t.id?formTarefa(t):'<div class="task"><div class="mini-ico">'+iconeTarefa(t)+'</div><div class="info"><div class="name">'+esc(t.nome)+'</div><small>'+esc(t.hora)+' ('+NOMEP[periodo(t)]+') · '+(t.tipo==='alarme'?'Alarme':'Lembrete')+' · '+moedasDe(t)+' moedas · '+esc(t.modo)+'</small>'+(pausaAberta(t)?'<div class="pz">'+esc(textoPausa(t))+'</div>':'')+'</div><div class="acoes-i"><button class="ib" title="Editar" aria-label="Editar" onclick="editar(\'t'+t.id+'\')">✏️</button><button class="ib red" title="Excluir" aria-label="Excluir" onclick="remover('+t.id+')">🗑️</button></div></div><label>Importância</label><select onchange="mudarImp('+t.id+',this.value)">'+opts+'</select><div class="dsem">'+[1,2,3,4,5,6,0].map(x=>'<label title="'+NOMEDIA[x]+'"><span>'+LDIA[x]+'</span><input type="checkbox" '+(diasDe(t).includes(x)?'checked ':'')+'aria-label="'+NOMEDIA[x]+'" onchange="mudarDia('+t.id+','+x+',this.checked)"></label>').join('')+'</div>')+'</div>';
   });
   html+='</div>';
-  html+=cartaoFolgaAdmin();
+  html+=cartaoPausas()+cartaoFolgaAdmin();
   html+='<div class="card"><b>Mandou Mal</b>';
   (S.penalidades||[]).forEach((p,i)=>{html+=editando==='pen'+i?formSimples('pen',i,p.nome,'Moedas a descontar',p.valor):'<div class="task"><div class="info">'+esc(p.nome)+' — '+(+p.valor||0)+' moedas</div><div class="acoes-i"><button class="ib" title="Editar" aria-label="Editar" onclick="editar(\'pen'+i+'\')">✏️</button><button class="ib red" title="Excluir" aria-label="Excluir" onclick="tirarPenalidade('+i+')">🗑️</button></div></div>'});
   html+='<label>Motivo do desconto</label><input id="pen_nome" placeholder="Ex: palavrão"><label>Moedas a descontar</label><input id="pen_valor" type="number" placeholder="Ex: 3"><button onclick="novaPenalidade()">Adicionar Mandou Mal</button>';
@@ -3007,7 +3070,7 @@ document.addEventListener('visibilitychange',aoVoltar);
 window.addEventListener('pageshow',aoVoltar);
 window.addEventListener('focus',aoVoltar);
 setInterval(()=>{if(S&&aba==='hoje'){if(hoje()!==diaTela)aoVoltar();else desenhar()}},60000);
-Object.assign(window,{pedirNA,cancelarNA,aprovarNA,recusarNA,desfazerAprov,esqueciSenha,definirSonho,marcarFolga,tirarFolga,enviarDoacao,novaCausa,tirarCausa,editar,cancelarEd,salvarTarefa,salvarSimples,escolherHumor,mudarCfg,mudarImpCfg,mudarSom,marcar,aprovar,rejeitar,mudarAprovacao,marcarBem,registrarBem,aprovarBem,rejeitarBem,enviarBemLivre,toggleSim,limparSim,enviarPedido,assumir,recusar,entregarItem,aplicarPenalidade,novaPenalidade,tirarPenalidade,mudarNegativo,novaAtitude,tirarAtitude,adicionar,mudarImp,mudarDia,remover,novoPremio,tirarPremio,mudarModo,setPer,moverPer,carregarLog,setLogFiltro,ir,entrar,sair,escolherBicho,adotarBicho,cuidarBicho,comprarAcs,vestirAcs,usarItem,limparSlot,tocarBicho,mudarCfgBicho,novoAcessorio,ocultarAcessorio,tirarAcessorio,setAcFiltro,mudarGratis,venderItem,alugarItem,resgatarAluguel,pararAluguel,depositarPoup,resgatarValor,resgatarRend,desistirCarrinho,mudarCfgFin,zerarVendasManual,selFig,toggleGa,toggleLj,abrirPacote,enviarSug,aprovarSug,rejeitarSug,setFinPer,esfregar,esfFim});
+Object.assign(window,{selPausa,dataPausa,pausarSel,reativar,reativarTodas,pedirNA,cancelarNA,aprovarNA,recusarNA,desfazerAprov,esqueciSenha,definirSonho,marcarFolga,tirarFolga,enviarDoacao,novaCausa,tirarCausa,editar,cancelarEd,salvarTarefa,salvarSimples,escolherHumor,mudarCfg,mudarImpCfg,mudarSom,marcar,aprovar,rejeitar,mudarAprovacao,marcarBem,registrarBem,aprovarBem,rejeitarBem,enviarBemLivre,toggleSim,limparSim,enviarPedido,assumir,recusar,entregarItem,aplicarPenalidade,novaPenalidade,tirarPenalidade,mudarNegativo,novaAtitude,tirarAtitude,adicionar,mudarImp,mudarDia,remover,novoPremio,tirarPremio,mudarModo,setPer,moverPer,carregarLog,setLogFiltro,ir,entrar,sair,escolherBicho,adotarBicho,cuidarBicho,comprarAcs,vestirAcs,usarItem,limparSlot,tocarBicho,mudarCfgBicho,novoAcessorio,ocultarAcessorio,tirarAcessorio,setAcFiltro,mudarGratis,venderItem,alugarItem,resgatarAluguel,pararAluguel,depositarPoup,resgatarValor,resgatarRend,desistirCarrinho,mudarCfgFin,zerarVendasManual,selFig,toggleGa,toggleLj,abrirPacote,enviarSug,aprovarSug,rejeitarSug,setFinPer,esfregar,esfFim});
 </script>
 </body>
 </html>
