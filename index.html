@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Rotina">
+<!-- A CADA PUBLICAÇÃO: aumente app-versao (data.número) e descreva a mudança em app-novidade. É isso que faz aparecer o aviso de atualização. -->
+<meta name="app-versao" content="2026-12-15.2">
+<meta name="app-novidade" content="Pausar tarefas em Config e aviso de nova versão">
 <title>Rotina</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap">
@@ -243,9 +246,16 @@ input[type=time]::-webkit-date-and-time-value,input[type=date]::-webkit-date-and
 @keyframes revela{0%{transform:scale(.2) rotateY(180deg);opacity:0;filter:brightness(3)}50%{transform:scale(1.3) rotateY(0);opacity:1;filter:brightness(1.6)}100%{transform:scale(1);filter:none}}
 .flash{position:fixed;inset:0;z-index:9999;background:radial-gradient(circle,#fff,#fff0 75%);pointer-events:none;animation:flashA .8s ease-out forwards}
 @keyframes flashA{0%{opacity:0}20%{opacity:1}100%{opacity:0}}
+#atual{position:sticky;top:0;z-index:150;display:flex;align-items:center;gap:12px;background:#ffd54a;color:#3d2f00;padding:12px 16px;box-shadow:0 2px 8px #0003}
+#atual[hidden]{display:none}
+#atual .tx{flex:1;min-width:0;font-size:14px;line-height:1.3}
+#atual b{display:block;font-size:16px}
+#atual button{flex:none;min-height:44px;font-weight:700;background:#1d4fb8}
+.versao{font-size:12px;color:#777;text-align:center;margin-top:8px}
 </style>
 </head>
 <body>
+<div id="atual" role="status" hidden></div>
 <header><h1 id="title">Rotina</h1><div class="coins" id="coins"></div></header>
 <main id="main"></main>
 <nav id="nav"></nav>
@@ -1131,7 +1141,7 @@ function grafico7(){
   return '<div class="card"><b>Esta semana (segunda a domingo)</b><div style="position:relative;margin-top:10px"><div style="display:flex">'+cols+'</div>'+linha+'</div>'+msg+'</div>';
 }
 function telaLogin(){
-  return '<div class="card"><b>Entrar</b><input id="l_email" type="email" placeholder="E-mail"><input id="l_senha" type="password" placeholder="Senha"><button onclick="entrar()">Entrar</button><p class="late">'+esc(erro)+'</p><div style="text-align:center;margin-top:6px"><a href="#" onclick="esqueciSenha();return false" style="color:#3b6fd4;font-weight:700">Esqueci a senha</a></div><div style="font-size:12px;color:#777;text-align:center;margin-top:8px">Depois de entrar, você continua conectado neste aparelho.</div></div>';
+  return '<div class="card"><b>Entrar</b><input id="l_email" type="email" placeholder="E-mail"><input id="l_senha" type="password" placeholder="Senha"><button onclick="entrar()">Entrar</button><p class="late">'+esc(erro)+'</p><div style="text-align:center;margin-top:6px"><a href="#" onclick="esqueciSenha();return false" style="color:#3b6fd4;font-weight:700">Esqueci a senha</a></div><div style="font-size:12px;color:#777;text-align:center;margin-top:8px">Depois de entrar, você continua conectado neste aparelho.</div><div class="versao">Versão '+esc(VERSAO)+'</div></div>';
 }
 async function entrar(){
   erro='';
@@ -1834,7 +1844,7 @@ function telaMetas(){
 /* ---------- configurações (admin) ---------- */
 function telaAdmin(){
   const cs=cfgSemana(),ci=cfgImp();
-  let html=cartaoModoTeste();
+  let html=cartaoVersao()+cartaoModoTeste();
   html+='<div class="card"><b>Nova tarefa</b>'+
   '<label>Nome da tarefa</label><input id="n_nome" placeholder="Ex: Arrumar a cama">'+
   '<label>Tipo</label><select id="n_tipo"><option value="checklist">Lembrete</option><option value="alarme">Alarme com horário</option></select>'+
@@ -3059,6 +3069,67 @@ function digitando(){
   const f=document.activeElement&&(document.activeElement.tagName==='INPUT'||document.activeElement.tagName==='SELECT');
   return (aba==='admin'&&(editando!==null||f))||((aba==='bem'||aba==='premios'||aba==='acoes'||aba==='bicho'||aba==='fin'||aba==='descontos')&&f)||((aba==='bicho'||aba==='trofeus')&&Date.now()<animAte);
 }
+/* ---------- aviso de nova versão ---------- */
+const metaDe=(d,n)=>{const e=d.querySelector('meta[name="'+n+'"]');return e?(e.getAttribute('content')||''):''};
+const VERSAO=metaDe(document,'app-versao');
+const ENDERECO=location.origin+location.pathname;
+let versaoNova='',ultimaChecagem=0,checando=false;
+function maisNova(a,b){
+  const p=v=>{const m=/^(\d{4}-\d{2}-\d{2})\.(\d+)$/.exec(v||'');return m?[m[1],+m[2]]:null};
+  const x=p(a),y=p(b);if(!x||!y)return false;
+  return x[0]!==y[0]?x[0]>y[0]:x[1]>y[1];
+}
+/* 'no-cache' pergunta ao servidor se mudou; sem mudança, a página não é baixada de novo. Devolve 'nova', 'igual' ou 'erro'. */
+async function checarVersao(forcar){
+  if(checando||(!forcar&&Date.now()-ultimaChecagem<60000))return versaoNova?'nova':'igual';
+  checando=true;ultimaChecagem=Date.now();
+  try{
+    const r=await fetch(ENDERECO,{cache:'no-cache'});if(!r.ok)return 'erro';
+    const d=new DOMParser().parseFromString((await r.text()).split('<style>')[0],'text/html');
+    const v=metaDe(d,'app-versao');if(!v)return 'erro';
+    if(!maisNova(v,VERSAO))return 'igual';
+    versaoNova=v;mostrarAtualizacao(metaDe(d,'app-novidade'));return 'nova';
+  }catch(e){return 'erro'}finally{checando=false}
+}
+function mostrarAtualizacao(novidade){
+  const e=document.getElementById('atual');e.textContent='';
+  const tx=document.createElement('div');tx.className='tx';
+  const b=document.createElement('b');b.textContent='🔄 Nova versão disponível';tx.appendChild(b);
+  if(novidade)tx.appendChild(document.createTextNode(novidade));
+  const bt=document.createElement('button');bt.textContent='Atualizar';bt.onclick=()=>atualizarApp(bt);
+  e.appendChild(tx);e.appendChild(bt);e.hidden=false;
+}
+async function atualizarApp(bt){
+  if(bt){bt.disabled=true;bt.textContent='Atualizando...'}
+  try{const r=await fetch(ENDERECO,{cache:'reload'});if(!r.ok)throw new Error();await r.text()}
+  catch(e){if(bt){bt.disabled=false;bt.textContent='Atualizar'}return caixa('Sem conexão agora. Verifique a internet e tente de novo.')}
+  location.replace(ENDERECO+'?v='+encodeURIComponent(versaoNova||Date.now()));
+}
+async function procurarAtualizacao(bt){
+  bt.disabled=true;bt.textContent='Verificando...';
+  const r=await checarVersao(true);
+  bt.disabled=false;bt.textContent='Verificar atualização';
+  if(r==='igual')caixa('Você já está na versão mais recente. ✅');
+  else if(r==='erro')caixa('Não consegui verificar agora. Confira a internet e tente de novo.');
+  else window.scrollTo(0,0);
+}
+function cartaoVersao(){
+  return '<div class="card"><b>📱 Versão do aplicativo</b><div style="font-size:13px;color:#777;margin:4px 0 10px">Instalada neste aparelho: '+esc(VERSAO)+'</div><button onclick="procurarAtualizacao(this)">Verificar atualização</button></div>';
+}
+try{
+  if(/[?&]v=/.test(location.search))history.replaceState(null,'',location.pathname);
+  const ant=localStorage.getItem('versaoApp');
+  if(ant&&maisNova(VERSAO,ant))aviso('App atualizado! ✅ '+metaDe(document,'app-novidade'));
+  localStorage.setItem('versaoApp',VERSAO);
+}catch(e){}
+const checarSeVisivel=()=>{if(!document.hidden)checarVersao()};
+setTimeout(checarSeVisivel,2000);
+setInterval(checarSeVisivel,300000);
+document.addEventListener('visibilitychange',checarSeVisivel);
+window.addEventListener('pageshow',checarSeVisivel);
+window.addEventListener('focus',checarSeVisivel);
+window.addEventListener('online',checarSeVisivel);
+
 let diaTela=hoje();
 function aoVoltar(){
   if(!S||!user||document.hidden)return;
@@ -3070,7 +3141,7 @@ document.addEventListener('visibilitychange',aoVoltar);
 window.addEventListener('pageshow',aoVoltar);
 window.addEventListener('focus',aoVoltar);
 setInterval(()=>{if(S&&aba==='hoje'){if(hoje()!==diaTela)aoVoltar();else desenhar()}},60000);
-Object.assign(window,{selPausa,dataPausa,pausarSel,reativar,reativarTodas,pedirNA,cancelarNA,aprovarNA,recusarNA,desfazerAprov,esqueciSenha,definirSonho,marcarFolga,tirarFolga,enviarDoacao,novaCausa,tirarCausa,editar,cancelarEd,salvarTarefa,salvarSimples,escolherHumor,mudarCfg,mudarImpCfg,mudarSom,marcar,aprovar,rejeitar,mudarAprovacao,marcarBem,registrarBem,aprovarBem,rejeitarBem,enviarBemLivre,toggleSim,limparSim,enviarPedido,assumir,recusar,entregarItem,aplicarPenalidade,novaPenalidade,tirarPenalidade,mudarNegativo,novaAtitude,tirarAtitude,adicionar,mudarImp,mudarDia,remover,novoPremio,tirarPremio,mudarModo,setPer,moverPer,carregarLog,setLogFiltro,ir,entrar,sair,escolherBicho,adotarBicho,cuidarBicho,comprarAcs,vestirAcs,usarItem,limparSlot,tocarBicho,mudarCfgBicho,novoAcessorio,ocultarAcessorio,tirarAcessorio,setAcFiltro,mudarGratis,venderItem,alugarItem,resgatarAluguel,pararAluguel,depositarPoup,resgatarValor,resgatarRend,desistirCarrinho,mudarCfgFin,zerarVendasManual,selFig,toggleGa,toggleLj,abrirPacote,enviarSug,aprovarSug,rejeitarSug,setFinPer,esfregar,esfFim});
+Object.assign(window,{procurarAtualizacao,selPausa,dataPausa,pausarSel,reativar,reativarTodas,pedirNA,cancelarNA,aprovarNA,recusarNA,desfazerAprov,esqueciSenha,definirSonho,marcarFolga,tirarFolga,enviarDoacao,novaCausa,tirarCausa,editar,cancelarEd,salvarTarefa,salvarSimples,escolherHumor,mudarCfg,mudarImpCfg,mudarSom,marcar,aprovar,rejeitar,mudarAprovacao,marcarBem,registrarBem,aprovarBem,rejeitarBem,enviarBemLivre,toggleSim,limparSim,enviarPedido,assumir,recusar,entregarItem,aplicarPenalidade,novaPenalidade,tirarPenalidade,mudarNegativo,novaAtitude,tirarAtitude,adicionar,mudarImp,mudarDia,remover,novoPremio,tirarPremio,mudarModo,setPer,moverPer,carregarLog,setLogFiltro,ir,entrar,sair,escolherBicho,adotarBicho,cuidarBicho,comprarAcs,vestirAcs,usarItem,limparSlot,tocarBicho,mudarCfgBicho,novoAcessorio,ocultarAcessorio,tirarAcessorio,setAcFiltro,mudarGratis,venderItem,alugarItem,resgatarAluguel,pararAluguel,depositarPoup,resgatarValor,resgatarRend,desistirCarrinho,mudarCfgFin,zerarVendasManual,selFig,toggleGa,toggleLj,abrirPacote,enviarSug,aprovarSug,rejeitarSug,setFinPer,esfregar,esfFim});
 </script>
 </body>
 </html>
