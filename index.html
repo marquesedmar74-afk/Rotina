@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Rotina">
 <!-- A CADA PUBLICAÇÃO: aumente app-versao (data.número) e descreva a mudança em app-novidade. É isso que faz aparecer o aviso de atualização. -->
-<meta name="app-versao" content="2026-12-16.1">
-<meta name="app-novidade" content="Menu do rodapé mais alto e tarefas pausadas pelos dias da semana">
+<meta name="app-versao" content="2026-12-31.1">
+<meta name="app-novidade" content="Cada bichinho tem a sua própria idade, precisa de carinho para não morrer, e o Meu sonho conta todo o seu patrimônio">
 <title>Rotina</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap">
@@ -144,6 +144,10 @@ body.kid .task input[type=checkbox]{width:34px;height:34px;accent-color:#3bb273}
 .b-pernas{top:80%;font-size:38px}
 .b-pes{top:92%;font-size:32px}
 .mini-bicho{width:58px;height:70px}
+.lapide{position:relative;z-index:1;width:230px;height:230px;margin-bottom:2px}
+.lapide svg,.mini-lapide svg{width:100%;height:100%;display:block}
+.mini-lapide{width:58px;height:70px}
+.tile.rip{opacity:.6;background:#e6e8ee;cursor:not-allowed}
 .b-mao{position:absolute;z-index:2;right:-44px;bottom:18px;font-size:46px;animation:bal 2s ease-in-out infinite;pointer-events:none}
 @keyframes bal{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}
 @keyframes rir{0%,100%{transform:rotate(0)}15%{transform:rotate(-8deg) translateY(-6px)}30%{transform:rotate(8deg)}45%{transform:rotate(-8deg) translateY(-6px)}60%{transform:rotate(8deg)}75%{transform:rotate(-4deg) translateY(-4px)}}
@@ -1355,16 +1359,25 @@ function definirSonho(i){
   logar('prêmio',novo?'João escolheu como sonho: '+novo:'João tirou o sonho: '+p.nome);
   desenhar();tocar('joia');
 }
+/* o sonho conta o patrimônio todo: moedas livres + poupança + aluguel (só moedas inteiras, que é o que dá para resgatar) + itens (se vender) */
+function contaSonho(p){
+  const po=poupAtual(),int=n=>Math.floor((+n||0)+1e-9),livre=Math.max(0,disponivel());
+  const partes=[['🪙',livre,'no cofrinho'],['🐷',int(po.s)+int(po.novoJ),'na poupança'],['🏠',int(aluguelSaldo()),'de aluguel'],['🎁',int(patrimonio().itens),'em itens, se vender']];
+  const total=partes.reduce((a,x)=>a+x[1],0);
+  return {livre:livre,total:total,falta:Math.max(0,p.custo-total),juntar:Math.max(0,p.custo-livre),pct:Math.min(100,Math.floor(total/p.custo*100)),
+    txt:partes.some((x,i)=>i&&x[1]>0)?partes.filter(x=>x[1]>0).map(x=>x[0]+' '+x[1]+' '+x[2]).join(' + '):''};
+}
 function cartaoSonho(){
   const p=S.premios.find(x=>x.nome===sonhoNome()&&x.custo>0);if(!p)return '';
-  const disp=Math.max(0,disponivel()),falta=p.custo-disp,pct=Math.min(100,Math.round(disp/p.custo*100));
-  return '<div class="card" style="padding:10px 14px"><div style="display:flex;align-items:center;gap:10px"><div class="mini-ico">'+iconePremio(p.nome)+'</div><div style="flex:1;min-width:0"><b>⭐ Meu sonho: '+esc(p.nome)+'</b><div class="bar" style="height:14px"><div style="width:'+pct+'%;background:#ffb300"></div></div><small style="color:#555">'+(falta>0?'Faltam '+falta+' moedas':'🎉 Você já tem as moedas! Vá em Prêmios para pedir.')+'</small></div></div></div>';
+  const c=contaSonho(p);
+  const st=c.falta>0?'Faltam '+c.falta+' moedas':c.juntar>0?'🎉 Seu patrimônio já paga o sonho! Traga '+c.juntar+' moedas para o cofrinho na aba Finanças e depois peça em Prêmios.':'🎉 Você já tem as moedas! Vá em Prêmios para pedir.';
+  return '<div class="card" style="padding:10px 14px"><div style="display:flex;align-items:center;gap:10px"><div class="mini-ico">'+iconePremio(p.nome)+'</div><div style="flex:1;min-width:0"><b>⭐ Meu sonho: '+esc(p.nome)+'</b><div class="bar" style="height:14px"><div style="width:'+c.pct+'%;background:#ffb300"></div></div><small style="color:#555">'+st+'</small>'+(c.txt?'<small style="display:block;color:#777;margin-top:2px">Você tem '+c.total+' de '+p.custo+': '+c.txt+'</small>':'')+'</div></div></div>';
 }
 function cartaoSonhoAdmin(){
   const p=S.premios.find(x=>x.nome===sonhoNome()&&x.custo>0);
   if(!p)return '<div class="card"><b>⭐ Sonho do João</b><div style="color:#777;margin-top:6px">O João ainda não escolheu um prêmio como sonho.</div></div>';
-  const falta=p.custo-Math.max(0,disponivel());
-  return '<div class="card"><b>⭐ Sonho do João</b><div style="margin-top:6px">'+iconePremio(p.nome)+' '+esc(p.nome)+' ('+p.custo+' moedas) · '+(falta>0?'faltam '+falta:'já tem as moedas')+'</div></div>';
+  const c=contaSonho(p);
+  return '<div class="card"><b>⭐ Sonho do João</b><div style="margin-top:6px">'+iconePremio(p.nome)+' '+esc(p.nome)+' ('+p.custo+' moedas) · '+(c.falta>0?'faltam '+c.falta:c.juntar>0?'o patrimônio já paga (faltam '+c.juntar+' no cofrinho)':'já tem as moedas')+'</div>'+(c.txt?'<div style="font-size:13px;color:#777;margin-top:4px">'+c.total+' no total: '+c.txt+'</div>':'')+'</div>';
 }
 function telaPremios(){
   const disp=disponivel();
@@ -2262,7 +2275,7 @@ const roupaSvg=(tp,v,parte)=>{
   return o?'<svg viewBox="0 0 200 260">'+o+'</svg>':'';
 };
 let escBicho='gato',nomeBicho='',animAte=0,reacaoAte=0,ultReacao=-1;
-const cfgBicho=real=>{const c=Object.assign({preco:50,comida:2,exerc:1,limite:3,gratis:false},(S&&S.cfgBicho)||{});['preco','comida','exerc','limite'].forEach(k=>{c[k]=Math.max(0,+c[k]||0)});c.gratis=c.gratis!==false;if(c.gratis&&!real){c.preco=0;c.comida=0;c.exerc=0}return c};
+const cfgBicho=real=>{const c=Object.assign({preco:50,comida:2,exerc:1,limite:3,morte:50,gratis:false},(S&&S.cfgBicho)||{});['preco','comida','exerc','limite','morte'].forEach(k=>{c[k]=Math.max(0,+c[k]||0)});c.gratis=c.gratis!==false;if(c.gratis&&!real){c.preco=0;c.comida=0;c.exerc=0;c.morte=0}return c};
 const custoBicho=c=>cfgBicho(true).gratis?0:c;
 const precoAcs=a=>(a.slot==='fundo'||a.slot==='cor')?0:custoBicho(+a.custo||0);
 const moedaTxt=n=>n?n+' 🪙':'grátis';
@@ -2362,8 +2375,78 @@ function animarBicho(cls,ems,fala,dur){
   flutuar(ems);
   const f=document.getElementById('fala');if(f&&fala)f.textContent=fala;
 }
-/* ---------- como o bichinho está se sentindo ---------- */
 const difDias=(a,b)=>Math.round((new Date(a+'T12:00:00')-new Date(b+'T12:00:00'))/864e5);
+/* ---------- vida de cada bichinho ----------
+   resgates.bicho guarda o bichinho atual; resgates.bicho.vidas[tipo] guarda os que estão na fazendinha (com a fase em que pararam) e os que morreram (rip).
+   vIni = primeiro dia em que esta regra passou a valer: o tempo sem cuidados de antes não conta para a morte. */
+const DIAS_VIDA=5;
+const CAMPOS_VIDA=['nome','comida','exerc','dia','dc','de','uc','ue'];
+const vidaDe=k=>{const v=baseBicho().vidas;const x=v&&typeof v==='object'?v[k]:null;return x&&typeof x==='object'?x:null};
+const morreu=k=>{const v=vidaDe(k),b=baseBicho();return !!(v&&v.rip)||(b.tipo===k&&morto(b))};
+// dias desde o último cuidado de qualquer tipo (comida ou esporte)
+function diasSozinho(b){
+  const ds=hoje(),ini=b.vIni||ds,base=b.dia||ds;
+  return Math.max(0,Math.min(difDias(ds,b.uc||base),difDias(ds,b.ue||base),difDias(ds,ini)));
+}
+const passouDaHora=b=>!!b&&!!b.tipo&&!b.rip&&diasSozinho(b)>DIAS_VIDA;
+const morto=b=>!!b&&(!!b.rip||passouDaHora(b));
+function iniciarVidas(){
+  const b=bicho();if(!b||b.vIni)return;
+  b.vIni=hoje();gravar({'resgates.bicho.vIni':b.vIni});
+}
+let vendoMorte=0;
+// transação: mesmo com vários aparelhos abertos, a morte e o desconto acontecem uma vez só
+async function conferirMorte(){
+  if(!passouDaHora(bicho())||Date.now()<vendoMorte)return;
+  vendoMorte=Date.now()+30000;
+  let fim=null;
+  try{
+    await runTransaction(db,async tx=>{
+      fim=null;
+      const d=(await tx.get(ref)).data()||{},b=(d.resgates||{}).bicho;
+      if(!passouDaHora(b))return;
+      const saldo=+d.moedas||0,novo=Math.max(saldo-cfgBicho().morte,pisoMoedas(saldo,reservadoDoc(d),!!d.saldoNegativo)),tirou=Math.max(0,saldo-novo),ds=hoje();
+      const v={rip:ds};CAMPOS_VIDA.forEach(c=>{if(b[c]!==undefined)v[c]=b[c]});
+      const u={'resgates.bicho.rip':{d:ds,c:tirou},['resgates.bicho.vidas.'+b.tipo]:v};
+      if(tirou>0){u.moedas=increment(-tirou);u['resgates.bicho.gasto.'+ds]=increment(tirou)}
+      tx.update(ref,u);fim={nome:b.nome,c:tirou};
+    });
+  }catch(e){console.log('morte',e.message);return}
+  if(!fim)return;
+  logar('bichinho',fim.nome+' morreu: '+DIAS_VIDA+' dias seguidos sem comida nem brincadeira (-'+fim.c+' moedas)');
+  if(!admin())tocar('ops');
+}
+/* ---------- boquinha: do sorriso (1) à tristeza (-1) ----------
+   t = trechos da boca original; y = altura, w = meia largura, a = curva, h = de onde sai o risquinho do focinho */
+const BOCAS={
+ gato:{t:['<path d="M100 98 q-6 9 -14 4 M100 98 q6 9 14 4" stroke="#7a3d12" stroke-width="2.5" fill="none" stroke-linecap="round"/>'],y:107,w:14,a:6,c:'#7a3d12',h:98},
+ cachorro:{t:['<path d="M92 108 q8 22 16 0z" fill="#ff7a96"/>','<path d="M100 98 v10 M100 108 q-12 8 -22 -2 M100 108 q12 8 22 -2" stroke="#4a2b12" stroke-width="2.5" fill="none" stroke-linecap="round"/>'],y:109,w:19,a:7,c:'#4a2b12',h:98},
+ papagaio:{t:['<path d="M90 108 Q100 114 110 108" stroke="#c46f00" stroke-width="2.5" fill="none"/>'],y:109,w:10,a:5,c:'#a85c00'},
+ porco:{t:['<path d="M82 122 q18 10 36 0" stroke="#c4476a" stroke-width="2.5" fill="none" stroke-linecap="round"/>'],y:125,w:17,a:5,c:'#c4476a'},
+ sapo:{t:['<path d="M52 100 Q100 140 148 100" stroke="#2b6b1a" stroke-width="4" fill="none" stroke-linecap="round"/>'],y:114,w:40,a:13,c:'#2b6b1a',s:4},
+ coruja:{t:[],y:122,w:14,a:5,c:'#4a2f1c',s:3},
+ leao:{t:['<path d="M100 101 q-6 10 -16 5 M100 101 q6 10 16 5" stroke="#5a2e12" stroke-width="2.5" fill="none" stroke-linecap="round"/>'],y:109,w:15,a:6,c:'#5a2e12',h:101},
+ tigre:{t:['<path d="M100 100 q-6 10 -15 5 M100 100 q6 10 15 5" stroke="#3a2314" stroke-width="2.5" fill="none" stroke-linecap="round"/>'],y:109,w:15,a:6,c:'#3a2314',h:100},
+ coelho:{t:['<path d="M100 98 v6 M100 104 q-8 8 -16 2 M100 104 q8 8 16 2" stroke="#8a6a6a" stroke-width="2.4" fill="none" stroke-linecap="round"/>','<rect x="94" y="106" width="6" height="10" rx="2" fill="#fff" stroke="#d6c8c8" stroke-width="1.5"/>','<rect x="100" y="106" width="6" height="10" rx="2" fill="#fff" stroke="#d6c8c8" stroke-width="1.5"/>'],y:107,w:14,a:5,c:'#8a6a6a',h:98},
+ cabra:{t:['<path d="M100 104 q-8 9 -16 3 M100 104 q8 9 16 3" stroke="#8a6a6a" stroke-width="2.4" fill="none" stroke-linecap="round"/>'],y:110,w:14,a:5,c:'#8a6a6a',h:103},
+ girafa:{t:['<path d="M100 106 q-8 9 -16 3 M100 106 q8 9 16 3" stroke="#7a4a1a" stroke-width="2.4" fill="none" stroke-linecap="round"/>'],y:112,w:15,a:5,c:'#7a4a1a'},
+ elefante:{t:[],antes:'<path d="M82 110 Q70 126',y:112,w:36,a:13,c:'#54657a',s:3}
+};
+const FELICIDADE=[1,.6,.2,-.35,-.7,-1];
+const felizDe=b=>{const h=humorBicho(b);return FELICIDADE[Math.min(5,Math.max(h.sc,h.se))]};
+function bichoSvg(tipo,k){
+  const m=BOCAS[tipo];let o=BICHO_SVG[tipo]||BICHO_SVG.gato;
+  if(!m||(k>=1&&m.t.length))return o;
+  const c=k*m.a,n=x=>x.toFixed(1);
+  const boca='<path class="boquinha" d="'+(m.h?'M100 '+m.h+' V'+m.y+' ':'')+'M'+(100-m.w)+' '+n(m.y-c)+' Q100 '+n(m.y+c)+' '+(100+m.w)+' '+n(m.y-c)+'" stroke="'+m.c+'" stroke-width="'+(m.s||2.8)+'" fill="none" stroke-linecap="round"/>';
+  if(!m.t.length){const ref=m.antes||'</svg>';return o.replace(ref,boca+ref)}
+  m.t.forEach((t,i)=>{o=o.replace(t,i?'':boca)});
+  return o;
+}
+const CENA_JARDIM=CENA_I+'<defs><linearGradient id="gjd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8fb8dd"/><stop offset="1" stop-color="#e6eef8"/></linearGradient></defs><rect width="400" height="290" fill="url(#gjd)"/><g fill="#fff" opacity=".85"><ellipse cx="92" cy="54" rx="32" ry="11"/><ellipse cx="110" cy="46" rx="20" ry="11"/><ellipse cx="306" cy="76" rx="34" ry="11"/><ellipse cx="290" cy="68" rx="20" ry="10"/></g><path d="M0 198 Q90 158 190 194 T400 182 V290 H0Z" fill="#9ccf7e"/><rect x="58" y="150" width="12" height="62" fill="#8a5a2b"/><circle cx="64" cy="132" r="34" fill="#5fae55"/><circle cx="44" cy="148" r="20" fill="#5fae55"/><circle cx="86" cy="148" r="20" fill="#5fae55"/><path d="M0 222 Q200 196 400 222 V290 H0Z" fill="#76b85a"/><g stroke="#fff" stroke-width="5" stroke-linecap="round"><path d="M296 188V222M316 188V222M336 188V222M356 188V222M376 188V222M288 198H400M288 212H400"/></g></svg>';
+const LAPIDE='<svg viewBox="0 0 200 200" role="img" aria-label="Lápide R.I.P."><ellipse cx="100" cy="182" rx="88" ry="14" fill="#5f9e45"/><ellipse cx="100" cy="179" rx="70" ry="9" fill="#8a6239"/><path d="M46 178 V78 Q46 24 100 24 Q154 24 154 78 V178Z" fill="#7f8896"/><path d="M52 178 V80 Q52 31 98 31 Q144 31 144 80 V178Z" fill="#b4bcc8"/><path d="M62 82 Q62 44 98 42" stroke="#d9dee6" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M142 112 l-13 9 l7 9 l-9 11" stroke="#7f8896" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/><text x="98" y="92" text-anchor="middle" font-size="27" font-weight="900" fill="#4b5361" font-family="Georgia,serif">R.I.P.</text>@NOME@<path d="M22 184 q2 -16 6 -20 q0 10 4 20 M168 184 q2 -14 7 -18 q0 8 3 18 M40 188 q1 -11 5 -15 q0 8 3 15" fill="#4f8a38"/><g stroke="#3f7a2c" stroke-width="3" fill="none"><path d="M58 184 q-2 -14 2 -24 M142 184 q3 -14 -1 -22"/></g><g fill="#ff8fb0"><circle cx="60" cy="152" r="5"/><circle cx="53" cy="158" r="5"/><circle cx="67" cy="158" r="5"/><circle cx="60" cy="164" r="5"/></g><circle cx="60" cy="158" r="4" fill="#ffd93b"/><g fill="#fff"><circle cx="141" cy="154" r="5"/><circle cx="134" cy="160" r="5"/><circle cx="148" cy="160" r="5"/><circle cx="141" cy="166" r="5"/></g><circle cx="141" cy="160" r="4" fill="#ffd93b"/></svg>';
+const lapide=nome=>LAPIDE.replace('@NOME@',()=>nome?'<text x="98" y="122" text-anchor="middle" font-size="'+(nome.length>9?11:15)+'" font-weight="700" fill="#4b5361">'+esc(nome)+'</text>':'');
+/* ---------- como o bichinho está se sentindo ---------- */
 function humorBicho(b){
   const ds=hoje(),base=b.dia||ds,uc=b.uc||base,ue=b.ue||base;
   const sc=Math.max(0,difDias(ds,uc)),se=Math.max(0,difDias(ds,ue)),m=Math.max(sc,se);
@@ -2373,6 +2456,8 @@ function humorBicho(b){
   else if(nivel===1){ic='😢';txt=fome&&sono?'Estou triste: estou com fome e sem energia, faz mais de 2 dias.':fome?'Estou triste: faz '+sc+' dias que não como. Estou com fome!':'Estou triste: faz '+se+' dias que não brinco. Quero me exercitar!'}
   else if(m===2){ic='🙂';txt=sc===2&&se===2?'Estou bem, mas com saudade. Vamos comer e brincar?':sc===2?'Estou bem, mas já estou com fominha.':'Estou bem, mas já quero brincar!'}
   else{ic='😄';txt='Estou feliz e cheio de energia!'}
+  const so=diasSozinho(b);
+  if(so>=3&&!b.rip)txt+=so>=DIAS_VIDA?' ⚠️ Se ninguém cuidar de mim hoje, eu vou morrer!':' ⚠️ Se ninguém cuidar de mim, só aguento mais '+(DIAS_VIDA-so+1)+' dias, contando com hoje.';
   return {nivel:nivel,sc:sc,se:se,ic:ic,txt:txt};
 }
 const classeHumor=b=>{const n=b?humorBicho(b).nivel:0;return n===2?' fraco':n===1?' triste':''};
@@ -2393,7 +2478,7 @@ function falaInicial(b){
   return 'Estou muito feliz! Obrigado por cuidar de mim 💛';
 }
 function tocarBicho(){
-  if(admin()||!bicho()||Date.now()<reacaoAte)return;
+  if(admin()||!bicho()||morto(bicho())||Date.now()<reacaoAte)return;
   reacaoAte=Date.now()+1500;
   let r;do{r=Math.floor(Math.random()*3)}while(r===ultReacao);ultReacao=r;
   const b=bicho();
@@ -2408,7 +2493,7 @@ function tocarBicho(){
 let esfAcum=0,esfX=null,esfY=null,esfRiso=0;
 function esfFim(){esfX=null;esfY=null;esfAcum=0}
 function esfregar(ev){
-  if(admin()||!bicho()||!ev)return;
+  if(admin()||!bicho()||morto(bicho())||!ev)return;
   if(ev.pointerType==='mouse'&&!ev.buttons)return;
   const x=+ev.clientX||0,y=+ev.clientY||0;
   if(esfX!==null)esfAcum+=Math.hypot(x-esfX,y-esfY);
@@ -2420,26 +2505,48 @@ function esfregar(ev){
   animarBicho('r-riso',['😂','🤣','😆'],'Hahaha! Que cócegas! 😂');
   tocar('riso');
 }
-function escolherBicho(k){nomeBicho=valEd('bi_nome');if(TIPOS_BICHO.some(x=>x[0]===k))escBicho=k;desenhar()}
+function escolherBicho(k){if(morreu(k))return;nomeBicho=valEd('bi_nome');if(TIPOS_BICHO.some(x=>x[0]===k))escBicho=k;desenhar()}
 async function adotarBicho(){
   if(admin())return;
-  const tp=tipoBicho(escBicho),cfg=cfgBicho(),atual=bicho(),preco=atual?cfg.preco:0;
-  const nome=limpar(valEd('bi_nome'),14)||tp[2];
-  if(atual&&!await perguntar('Trocar de bichinho '+(preco?'custa '+preco+' moedas. ':'é grátis por enquanto. ')+atual.nome+' vai morar na fazendinha 🌳 e o novo bichinho continua com a mesma idade ('+estagioDe(atual).nome+'). Seus adereços ficam com você. Continuar?'))return;
+  const k=escBicho,tp=tipoBicho(k),antes=bicho();
+  if(passouDaHora(antes)){vendoMorte=0;conferirMorte();return caixa('Preciso de internet para continuar. Tente de novo em instantes.')}
+  if(morreu(k))return caixa('Esse bichinho morreu e não pode mais ser escolhido. Escolha outro amigo.');
+  const vivo=!!antes&&!antes.rip,mesmo=vivo&&antes.tipo===k,preco=vivo?cfgBicho().preco:0,volta=mesmo?null:vidaDe(k);
+  const nome=limpar(valEd('bi_nome'),14)||(mesmo?antes.nome:(volta&&volta.nome))||tp[2];
+  if(mesmo&&nome===antes.nome)return caixa(antes.nome+' já está com você! Escolha outro bichinho para trocar, ou digite um nome novo.');
+  if(vivo){
+    const custa=preco?'custa '+preco+' moedas. ':'é grátis por enquanto. ';
+    if(!await perguntar(mesmo?'Mudar o nome de '+antes.nome+' para '+nome+' '+custa+'Continuar?':'Trocar de bichinho '+custa+antes.nome+' vai para a fazendinha 🌳 e guarda a fase dele ('+estagioDe(antes).nome+'). '+nome+(volta?' volta como '+estagioDe(volta).nome:' começa como Bebê')+'. Seus adereços ficam com você. Continuar?'))return;
+  }
+  const at=bicho();
+  if((at&&at.tipo)!==(antes&&antes.tipo)||morto(at)!==morto(antes)||morreu(k))return desenhar();
   if(!podeGastar(preco))return;
-  const ds=hoje(),b=garantirBicho();
-  const u=gastoUpd(preco);
-  Object.assign(b,{tipo:tp[0],nome:nome});u['resgates.bicho.tipo']=tp[0];u['resgates.bicho.nome']=nome;
-  if(!atual){Object.assign(b,{comida:0,exerc:0,dia:ds,dc:0,de:0,uc:ds,ue:ds});u['resgates.bicho.uc']=ds;u['resgates.bicho.ue']=ds;u['resgates.bicho.comida']=0;u['resgates.bicho.exerc']=0;u['resgates.bicho.dia']=ds;u['resgates.bicho.dc']=0;u['resgates.bicho.de']=0}
+  const ds=hoje(),b=garantirBicho(),u=gastoUpd(preco),P='resgates.bicho.';
+  if(mesmo){b.nome=nome;u[P+'nome']=nome}
+  else{
+    b.vidas=b.vidas&&typeof b.vidas==='object'?b.vidas:{};
+    if(vivo){
+      const g={des:ds};CAMPOS_VIDA.forEach(c=>{if(b[c]!==undefined)g[c]=b[c]});
+      b.vidas[b.tipo]=g;u[P+'vidas.'+b.tipo]=g;
+    }
+    // na fazendinha o tempo não passa: os dias fora não contam como fome nem tristeza
+    const fora=volta&&volta.des?Math.max(0,difDias(ds,volta.des)):0,anda=x=>x?fmt(addDias(new Date(x+'T12:00:00'),fora)):ds;
+    const n=volta?{comida:+volta.comida||0,exerc:+volta.exerc||0,dia:volta.dia||ds,dc:+volta.dc||0,de:+volta.de||0,uc:anda(volta.uc),ue:anda(volta.ue)}:{comida:0,exerc:0,dia:ds,dc:0,de:0,uc:ds,ue:ds};
+    Object.assign(n,{tipo:k,nome:nome,vIni:b.vIni||ds});
+    Object.keys(n).forEach(c=>{b[c]=n[c];u[P+c]=n[c]});
+    delete b.vidas[k];u[P+'vidas.'+k]=deleteField();
+    if(b.rip){delete b.rip;u[P+'rip']=deleteField()}
+  }
   gravar(u);
-  logar('bichinho',(atual?'João trocou de bichinho: ':'João adotou o bichinho: ')+tp[2].toLowerCase()+' '+nome+' (-'+preco+' moedas)');
+  logar('bichinho',(mesmo?'João mudou o nome do bichinho: ':volta?'João trouxe de volta o bichinho: ':vivo?'João trocou de bichinho: ':'João adotou o bichinho: ')+tp[2].toLowerCase()+' '+nome+(mesmo?'':' ('+estagioDe(b).nome+')')+' (-'+preco+' moedas)');
   nomeBicho='';
   desenhar();
   try{confete();tocar('bem')}catch(e){}
-  aviso('Bem-vindo, '+nome+'! 🎉');
+  aviso(mesmo?'Agora ele se chama '+nome+'! 🎉':volta?nome+' voltou, do jeitinho que estava! 🎉':'Bem-vindo, '+nome+'! 🎉');
 }
 function cuidarBicho(k){
   if(admin())return;const b=bicho();if(!b)return;
+  if(morto(b))return desenhar();
   const cfg=cfgBicho(),ct=contHoje(b);
   const custo=k==='c'?cfg.comida:cfg.exerc,feitos=k==='c'?ct.c:ct.e;
   if(feitos>=cfg.limite)return caixa(b.nome+' já '+(k==='c'?'comeu':'se exercitou')+' bastante hoje! Volte amanhã 😊');
@@ -2467,7 +2574,7 @@ function cuidarBicho(k){
 }
 async function comprarAcs(id){
   if(admin())return;const a=acsPorId(id);if(!a)return;
-  if(!bicho())return caixa('Adote um bichinho primeiro!');
+  if(!bicho()||morto(bicho()))return caixa('Adote um bichinho primeiro!');
   if(minhasAcs().includes(id))return;
   const custo=precoAcs(a);
   if(precisaEspera(custo)){
@@ -2507,21 +2614,32 @@ function vestirAcs(id){
   else animarBicho('r-pula',['✨'],'Que estilo! 😎');
 }
 function palcoBicho(b){
+  if(morto(b))return '<div class="palco" id="palco"><div class="cena">'+CENA_JARDIM+'</div><div class="lapide">'+lapide(b.nome)+'</div></div>';
   const tp=tipoBicho(b.tipo),e=estagioDe(b),v=b.vest||{};
   const emo=sl=>{const a=acsPorId(v[sl]);return(a&&!ROUPA_SVG[a.id])?esc(a.ic):''};
   const ic=sl=>{const a=acsPorId(v[sl]);return a?esc(a.ic):''};
   const cena=CENAS[v.fundo&&acsPorId(v.fundo)?v.fundo:'casa']||CENAS.casa;
   const cor=v.cor&&acsPorId(v.cor)?v.cor:'';
   const vv={};ORDEM_ROUPA.forEach(sl=>{if(acsPorId(v[sl]))vv[sl]=v[sl]});
-  return '<div class="palco" id="palco"><div class="cena">'+cena+'</div><div class="esc" style="--esc:'+e.esc+';transform:scale('+e.esc+')"><div class="bicho-w'+classeHumor(b)+'" id="bicho" onclick="tocarBicho()" onpointerdown="esfFim()" onpointermove="esfregar(event)" onpointerup="esfFim()" onpointercancel="esfFim()" onpointerleave="esfFim()"><div class="b-atras">'+roupaSvg(b.tipo,vv,'a')+'</div><div class="b-corpo'+(cor==='c7'?' arco':'')+'"'+(cor&&corFiltro(b.tipo,cor)?' style="filter:'+corFiltro(b.tipo,cor)+';-webkit-filter:'+corFiltro(b.tipo,cor)+'"':'')+'>'+(BICHO_SVG[b.tipo]||BICHO_SVG.gato)+'</div><div class="b-roupas">'+roupaSvg(b.tipo,vv,'f')+'</div><div class="b-lag">'+lagrimasSvg(b.tipo,humorBicho(b).nivel)+'</div>'+(humorBicho(b).nivel===2?'<div class="nuvem">🌧️</div>':'')+'<div class="b-roupa">'+emo('corpo')+'</div><div class="b-pernas">'+emo('pernas')+'</div><div class="b-pes">'+emo('meias')+emo('pes')+'</div><div class="b-pescoco">'+emo('pescoco')+'</div><div class="b-rosto">'+emo('rosto')+'</div><div class="b-cab">'+emo('cabeca')+'</div></div><div class="b-mao">'+ic('mao')+'</div></div></div>';
+  return '<div class="palco" id="palco"><div class="cena">'+cena+'</div><div class="esc" style="--esc:'+e.esc+';transform:scale('+e.esc+')"><div class="bicho-w'+classeHumor(b)+'" id="bicho" onclick="tocarBicho()" onpointerdown="esfFim()" onpointermove="esfregar(event)" onpointerup="esfFim()" onpointercancel="esfFim()" onpointerleave="esfFim()"><div class="b-atras">'+roupaSvg(b.tipo,vv,'a')+'</div><div class="b-corpo'+(cor==='c7'?' arco':'')+'"'+(cor&&corFiltro(b.tipo,cor)?' style="filter:'+corFiltro(b.tipo,cor)+';-webkit-filter:'+corFiltro(b.tipo,cor)+'"':'')+'>'+bichoSvg(b.tipo,felizDe(b))+'</div><div class="b-roupas">'+roupaSvg(b.tipo,vv,'f')+'</div><div class="b-lag">'+lagrimasSvg(b.tipo,humorBicho(b).nivel)+'</div>'+(humorBicho(b).nivel===2?'<div class="nuvem">🌧️</div>':'')+'<div class="b-roupa">'+emo('corpo')+'</div><div class="b-pernas">'+emo('pernas')+'</div><div class="b-pes">'+emo('meias')+emo('pes')+'</div><div class="b-pescoco">'+emo('pescoco')+'</div><div class="b-rosto">'+emo('rosto')+'</div><div class="b-cab">'+emo('cabeca')+'</div></div><div class="b-mao">'+ic('mao')+'</div></div></div>';
 }
-function cartaoAdotar(troca){
-  const cfg=cfgBicho(),d=disponivel(),preco=troca?cfg.preco:0;
-  return '<div class="card"><b>'+(troca?'Trocar de bichinho':'Adote um bichinho 🐾')+'</b><div style="font-size:13px;color:#555;margin-top:4px">'+(troca?'Trocar '+(preco?'custa '+preco+' moedas e o':'é grátis por enquanto e o')+' novo bichinho continua com a mesma idade. Seus adereços ficam com você.':'Escolha um amigo para cuidar. O primeiro bichinho é grátis! Ele cresce quando você dá comida e faz exercício com ele.')+'</div><div class="tiles">'+TIPOS_BICHO.map(x=>'<button class="tile '+(escBicho===x[0]?'on':'')+'" onclick="escolherBicho(\''+x[0]+'\')"><div class="mini-bicho">'+BICHO_SVG[x[0]]+'</div><small>'+x[2]+'</small></button>').join('')+'</div><label>Nome do bichinho</label><input id="bi_nome" maxlength="14" placeholder="Ex: '+(tipoBicho(escBicho)[2])+'" value="'+esc(nomeBicho)+'"><button class="verde" onclick="adotarBicho()">'+(troca?'Trocar':'Adotar')+(preco?' por '+preco+' moedas 🪙':' (grátis)')+'</button>'+(d<preco?'<div style="font-size:13px;color:#a05a00;margin-top:6px">Faltam '+(preco-Math.max(0,d))+' moedas. Continue cumprindo as tarefas!</div>':'')+'</div>';
+function cartaoAdotar(){
+  const at=bicho(),vivo=!!at&&!morto(at);
+  if(morreu(escBicho)){const l=TIPOS_BICHO.find(x=>!morreu(x[0]));if(!l)return '<div class="card"><b>🌳 A fazendinha está em silêncio</b><div class="task">Todos os bichinhos já se foram. Converse com seus pais.</div></div>';escBicho=l[0]}
+  const d=disponivel(),preco=vivo?cfgBicho().preco:0,mesmo=vivo&&at.tipo===escBicho,volta=vidaDe(escBicho);
+  const sub=k=>{if(vivo&&at.tipo===k)return 'com você';const v=vidaDe(k);return v?esc(v.nome)+' · '+estagioDe(v).nome:'Bebê'};
+  const intro=vivo?'Trocar '+(preco?'custa '+preco+' moedas':'é grátis por enquanto')+'. Cada bichinho tem a sua própria idade: um novo começa como Bebê, e quem já morou com você volta da fazendinha na fase em que estava. Seus adereços ficam com você.':at?'Adotar agora é grátis. Quem está na fazendinha volta na fase em que estava, e um novo amigo começa como Bebê. Cuide bem dele!':'Escolha um amigo para cuidar. O primeiro bichinho é grátis! Ele cresce quando você dá comida e faz exercício com ele.';
+  return '<div class="card"><b>'+(vivo?'Trocar de bichinho':'Adote um bichinho 🐾')+'</b><div style="font-size:13px;color:#555;margin-top:4px">'+intro+' Depois de '+DIAS_VIDA+' dias seguidos sem comida nem brincadeira, o bichinho morre.</div><div class="tiles">'+TIPOS_BICHO.map(x=>{
+    if(morreu(x[0])){const v=vidaDe(x[0])||at;return '<button class="tile rip" disabled aria-label="'+esc(x[2])+': morreu"><div class="mini-lapide">'+lapide('')+'</div><small>'+x[2]+'</small><small>'+esc(v.nome)+'</small></button>'}
+    return '<button class="tile '+(escBicho===x[0]?'on':'')+'" onclick="escolherBicho(\''+x[0]+'\')"><div class="mini-bicho">'+BICHO_SVG[x[0]]+'</div><small>'+x[2]+'</small><small style="font-size:11px;color:#7e57c2;font-weight:700">'+sub(x[0])+'</small></button>'}).join('')+'</div><label>Nome do bichinho</label><input id="bi_nome" maxlength="14" placeholder="'+(mesmo?esc(at.nome):volta?esc(volta.nome):'Ex: '+tipoBicho(escBicho)[2])+'" value="'+esc(nomeBicho)+'"><button class="verde" onclick="adotarBicho()">'+(mesmo?'Mudar o nome':volta?'Trazer '+esc(volta.nome)+' de volta':vivo?'Trocar':'Adotar')+(preco?' por '+preco+' moedas 🪙':' (grátis)')+'</button>'+(d<preco?'<div style="font-size:13px;color:#a05a00;margin-top:6px">Faltam '+(preco-Math.max(0,d))+' moedas. Continue cumprindo as tarefas!</div>':'')+'</div>';
 }
 function telaBicho(){
   const b=bicho(),cfg=cfgBicho();
-  if(!b)return (cfgBicho().gratis?'<div class="card" style="background:#fff3c4;font-size:13px;font-weight:700;color:#7a5a00">🧪 Modo teste: nada gasta moedas por enquanto.</div>':'')+cartaoAdotar(false);
+  if(!b)return (cfgBicho().gratis?'<div class="card" style="background:#fff3c4;font-size:13px;font-weight:700;color:#7a5a00">🧪 Modo teste: nada gasta moedas por enquanto.</div>':'')+cartaoAdotar();
+  if(morto(b)){
+    const c=b.rip?+b.rip.c||0:null;
+    return '<div class="card"><b style="font-size:18px">'+esc(b.nome)+'</b>'+palcoBicho(b)+'<div class="humor-bicho n2"><span class="hi">💔</span><span>'+esc(b.nome)+' ficou '+DIAS_VIDA+' dias seguidos sem comida e sem brincar e morreu.'+(c?' Você perdeu '+c+' moedas.':'')+'</span></div><div style="font-size:13px;color:#555">Um bichinho precisa de cuidado todos os dias. Você pode adotar outro amigo e cuidar bem dele. Suas roupas e adereços continuam guardados.</div></div>'+cartaoAdotar();
+  }
   const e=estagioDe(b),t=tipoBicho(b.tipo),ct=contHoje(b),d=disponivel();
   const pct=e.prox?Math.min(100,Math.round((e.c-e.ini)/(e.prox[0]-e.ini)*100)):100;
   let html='<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><b style="font-size:18px">'+esc(b.nome)+'</b><span style="font-size:13px;color:#555">'+esc(t[2])+' · '+esc(e.nome)+'</span></div>';
@@ -2530,7 +2648,7 @@ function telaBicho(){
   html+='<div class="bar" style="margin-top:10px"><div style="width:'+pct+'%;background:#7e57c2"></div></div><div style="font-size:12px;color:#555;margin-top:3px">'+(e.prox?'Faltam '+(e.prox[0]-e.c)+' cuidados para virar '+esc(e.prox[1]):'Nível máximo! 🌟')+'</div>';
   html+='<div class="cuidar"><button class="'+(ct.c>=cfg.limite?'cinza':'')+'" onclick="cuidarBicho(\'c\')">🍖 Alimentar<small>'+moedaTxt(cfg.comida)+' · hoje '+ct.c+'/'+cfg.limite+'</small></button><button class="'+(ct.e>=cfg.limite?'cinza':'')+'" onclick="cuidarBicho(\'e\')">⚽ Esportes<small>'+moedaTxt(cfg.exerc)+' · hoje '+ct.e+'/'+cfg.limite+'</small></button></div>';
   html+='</div>';
-  html+=cartaoAdotar(true);
+  html+=cartaoAdotar();
   const meus=minhasAcs().map(acsPorId).filter(a=>a&&SLOTS_ROUPA.includes(a.slot));
   const v=b.vest||{};
   const gaSel=gaFiltro.filter(k=>GRUPOS_ACS.some(g=>g[0]===k));
@@ -2562,16 +2680,16 @@ function cartaoBichoAdmin(){
   const b=bicho();
   if(!b)return '<div class="card"><b>🐾 Bichinho do João</b><div style="color:#777;margin-top:6px">Ainda não adotou um bichinho.</div></div>';
   const e=estagioDe(b),t=tipoBicho(b.tipo),g=Object.values(b.gasto||{}).reduce((a,x)=>a+(+x||0),0);
-  return '<div class="card"><b>🐾 Bichinho do João</b><div style="margin-top:6px">'+t[1]+' <b>'+esc(b.nome)+'</b> · '+esc(t[2])+' · '+esc(e.nome)+'</div><div style="font-size:13px;margin-top:4px">'+humorBicho(b).ic+' '+esc(humorBicho(b).txt)+'</div><div style="font-size:13px;color:#555;margin-top:4px">'+(+b.comida||0)+' refeições · '+(+b.exerc||0)+' exercícios · '+minhasAcs().length+' item(ns) comprado(s) · '+g+' moedas gastas no total</div>'+((b.vest&&b.vest.fundo&&acsPorId(b.vest.fundo))?'<div style="font-size:13px;color:#555;margin-top:2px">✈️ Passeando em: '+esc(acsPorId(b.vest.fundo).nome)+'</div>':'')+'</div>';
+  return '<div class="card"><b>🐾 Bichinho do João</b><div style="margin-top:6px">'+t[1]+' <b>'+esc(b.nome)+'</b> · '+esc(t[2])+' · '+esc(e.nome)+'</div><div style="font-size:13px;margin-top:4px">'+(morto(b)?'🪦 Morreu depois de '+DIAS_VIDA+' dias seguidos sem cuidados'+(b.rip?' ('+esc(br(b.rip.d))+', -'+(+b.rip.c||0)+' moedas)':'')+'. O João ainda não adotou outro.':humorBicho(b).ic+' '+esc(humorBicho(b).txt))+'</div><div style="font-size:13px;color:#555;margin-top:4px">'+(+b.comida||0)+' refeições · '+(+b.exerc||0)+' exercícios · '+minhasAcs().length+' item(ns) comprado(s) · '+g+' moedas gastas no total</div>'+((b.vest&&b.vest.fundo&&acsPorId(b.vest.fundo))?'<div style="font-size:13px;color:#555;margin-top:2px">✈️ Passeando em: '+esc(acsPorId(b.vest.fundo).nome)+'</div>':'')+'</div>';
 }
 /* admin: configurar o bichinho */
 function mudarCfgBicho(c,v){
-  const lim={preco:[0,1000],comida:[0,100],exerc:[0,100],limite:[1,20]}[c];if(!lim)return;
+  const lim={preco:[0,1000],comida:[0,100],exerc:[0,100],limite:[1,20],morte:[0,1000]}[c];if(!lim)return;
   const n=numOk(v,lim[0],lim[1]);
   if(n===null){caixa('Use um número de '+lim[0]+' a '+lim[1]);desenhar();return}
   S.cfgBicho=Object.assign({},S.cfgBicho||{});S.cfgBicho[c]=n;
   gravar({['cfgBicho.'+c]:n});
-  logar('config','Bichinho: '+({preco:'preço do bichinho',comida:'preço da comida',exerc:'preço do exercício',limite:'limite diário'})[c]+' = '+n);
+  logar('config','Bichinho: '+({preco:'preço do bichinho',comida:'preço da comida',exerc:'preço do exercício',limite:'limite diário',morte:'moedas perdidas se morrer'})[c]+' = '+n);
   desenhar();
 }
 function editarCatalogo(fn){
@@ -2609,10 +2727,11 @@ function cartaoModoTeste(){
 function cartaoConfigBicho(){
   const cfg=cfgBicho(true);
   let html='<div class="card"><b>🐾 Bichinho do João</b><div style="font-size:13px;color:#777;margin-top:4px">O João gasta as moedas na hora, sem precisar da sua aprovação.</div>'+
-  '<label>Preço para trocar de bichinho (moedas). O primeiro bichinho é sempre grátis.</label><input type="number" value="'+cfg.preco+'" onchange="mudarCfgBicho(\'preco\',this.value)">'+
+  '<label>Preço para trocar de bichinho (moedas). É grátis no primeiro bichinho e depois que um bichinho morre.</label><input type="number" value="'+cfg.preco+'" onchange="mudarCfgBicho(\'preco\',this.value)">'+
   '<label>Preço de cada comida (moedas)</label><input type="number" value="'+cfg.comida+'" onchange="mudarCfgBicho(\'comida\',this.value)">'+
   '<label>Preço de cada esporte (moedas)</label><input type="number" value="'+cfg.exerc+'" onchange="mudarCfgBicho(\'exerc\',this.value)">'+
   '<label>Limite por dia (comidas e esportes, cada um)</label><input type="number" value="'+cfg.limite+'" onchange="mudarCfgBicho(\'limite\',this.value)">'+
+  '<label>Moedas que o João perde se o bichinho morrer (depois de '+DIAS_VIDA+' dias seguidos sem comida nem brincadeira)</label><input type="number" value="'+cfg.morte+'" onchange="mudarCfgBicho(\'morte\',this.value)">'+
   '<div style="margin-top:12px;font-weight:700">Loja do bichinho (roupas, viagens e cores)</div>';
   html+='<label>Mostrar</label><select onchange="setAcFiltro(this.value)">'+SLOTS_BICHO.map(x=>'<option value="'+x[0]+'" '+(acFiltro===x[0]?'selected':'')+'>'+(x[0]==='fundo'?'Viagens':x[0]==='cor'?'Cores':x[1])+'</option>').join('')+'</select>';
   catalogo().filter(a=>a.slot===acFiltro).forEach(a=>{
@@ -3005,7 +3124,7 @@ function desenhar(){
     n.innerHTML='';return;
   }
   document.body.classList.toggle('kid',!admin());
-  try{zerarVendasUmaVez();revisaoUmaVez();recomecoPetUmaVez()}catch(e){console.error(e)}
+  try{zerarVendasUmaVez();revisaoUmaVez();recomecoPetUmaVez();iniciarVidas();conferirMorte()}catch(e){console.error(e)}
   if(!admin()){try{aplicarJurosAuto();registrarPat()}catch(e){console.error(e)}}
   t.textContent=admin()?'Administrador':'🚀 Minha rotina';
   c.textContent=(admin()?'':'🪙 ')+S.moedas+' moedas';
@@ -3018,7 +3137,7 @@ function desenhar(){
     const np=pendentesAprov().length+pendentesBem().length+sugsPend().length+pendentesNA().length;
     abas=[['hoje','📝 Hoje'],['resumo','📋 Resumo'],['progresso','📈 Análise'],['trofeus','📖 Álbum'],['premios','🎁 Prêmios'+(pp?' ('+pp+')':'')],['acoes','✅ Ações'+(np?' ('+np+')':'')],['log','🧾 Log'],['admin','⚙️ Config']];
   }else{
-    abas=[['hoje','📝 Hoje'],['bem','💛 Mandou Bem'],['progresso','📊 Metas'],['trofeus','📖 Álbum'+((temEspecial('iniciante')&&!vistoEsp())||(S.conquistas||[]).some(pacoteFechado)?' 🆕':'')],['premios','🎁 Prêmios'],['bicho','🐾 Meu pet'+((()=>{const bb=bicho();const n=bb?humorBicho(bb).nivel:0;return n===2?' 🥺':n===1?' 😢':''})())],['fin','🏦 Finanças'],['descontos','📉 Mandou Mal']];
+    abas=[['hoje','📝 Hoje'],['bem','💛 Mandou Bem'],['progresso','📊 Metas'],['trofeus','📖 Álbum'+((temEspecial('iniciante')&&!vistoEsp())||(S.conquistas||[]).some(pacoteFechado)?' 🆕':'')],['premios','🎁 Prêmios'],['bicho','🐾 Meu pet'+((()=>{const bb=bicho();if(morto(bb))return ' 🪦';const n=bb?humorBicho(bb).nivel:0;return n===2?' 🥺':n===1?' 😢':''})())],['fin','🏦 Finanças'],['descontos','📉 Mandou Mal']];
   }
   n.innerHTML=abas.map(a=>'<button class="'+(aba===a[0]?'active':'')+'" onclick="ir(\''+a[0]+'\')">'+a[1]+'</button>').join('')+'<button onclick="sair()">Sair</button>';
 }
